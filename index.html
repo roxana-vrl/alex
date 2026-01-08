@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Alexandru's Hero Journey</title>
+    <style>
+        body { font-family: 'Comic Sans MS', sans-serif; background: #1a1a2e; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; color: white; overflow: hidden; }
+        #game-container { background: #16213e; padding: 20px; border-radius: 30px; box-shadow: 0 10px 40px rgba(0,0,0,0.8); text-align: center; width: 550px; border: 5px solid #4834d4; position: relative; z-index: 10; }
+        
+        /* Personaj Fix */
+        #character-box { width: 140px; height: 140px; margin: 0 auto 10px; border: 5px solid #f1c40f; border-radius: 50%; overflow: hidden; background: #fff; box-shadow: 0 0 20px #f1c40f; }
+        #character-box img { width: 100%; height: 100%; object-fit: cover; }
+        
+        .stats { display: flex; justify-content: space-around; margin-bottom: 10px; font-weight: bold; font-size: 18px; color: #f1c40f; }
+        
+        #display-screen { background: white; color: #16213e; padding: 25px; border-radius: 20px; margin: 10px 0; min-height: 110px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        #question { font-size: 45px; font-weight: bold; margin: 0; }
+        #hint { font-size: 16px; color: #7f8c8d; text-transform: uppercase; margin-bottom: 5px; }
+        
+        input { padding: 12px; width: 200px; font-size: 26px; border-radius: 10px; border: 3px solid #4834d4; text-align: center; outline: none; margin-bottom: 10px; }
+        button { padding: 12px 40px; font-size: 20px; cursor: pointer; background: #e74c3c; color: white; border: none; border-radius: 10px; font-weight: bold; box-shadow: 0 5px #c0392b; }
+        button:active { transform: translateY(2px); box-shadow: 0 2px #c0392b; }
+        
+        #msg { height: 30px; margin-top: 10px; font-weight: bold; font-size: 22px; }
+        #level-tag { position: absolute; top: -20px; right: 20px; background: #f1c40f; color: #000; padding: 10px 20px; border-radius: 10px; font-weight: bold; border: 2px solid white; }
+        canvas { position: absolute; top: 0; left: 0; pointer-events: none; z-index: 1; }
+    </style>
+</head>
+<body>
+
+<canvas id="fireworks"></canvas>
+
+<div id="game-container">
+    <div id="level-tag">LEVEL 1: MATHS</div>
+    
+    <div id="character-box">
+        <img src="alex.png" id="alex-img">
+    </div>
+
+    <div class="stats">
+        <span>⭐ Score: <span id="score-val">0</span></span>
+        <span>❤️ Lives: <span id="lives-val">3</span></span>
+    </div>
+
+    <div id="display-screen">
+        <div id="hint">Ready to start?</div>
+        <div id="question">START</div>
+    </div>
+
+    <input type="text" id="user-input" placeholder="..." autocomplete="off">
+    <br>
+    <button onclick="handleLogic()" id="action-btn">LET'S GO!</button>
+    <div id="msg"></div>
+</div>
+
+<audio id="snd-correct" src="correct.mp3"></audio>
+<audio id="snd-wrong" src="no-no-no-02-243751.mp3"></audio>
+
+<script>
+    // --- DATABASE ---
+    const stages = [
+        {
+            name: "LEVEL 1: MATHS",
+            questions: [
+                {q: "5 + 5", a: "10", m: "10", v: "5 plus 5"},
+                {q: "10 - 3", a: "7", m: "7", v: "10 minus 3"},
+                {q: "2 × 3", a: "6", m: "6", v: "2 times 3"},
+                {q: "2 × 5", a: "10", m: "10", v: "2 times 5"},
+                {q: "12 + 4", a: "16", m: "16", v: "12 plus 4"}
+            ]
+        },
+        {
+            name: "LEVEL 2: SPELLING",
+            questions: [
+                {q: "s _ n", a: "sun", m: "u", v: "Complete: Sun"},
+                {q: "h _ t", a: "hat", m: "a", v: "Complete: Hat"},
+                {q: "p i _", a: "pig", m: "g", v: "Complete: Pig"},
+                {q: "f _ sh", a: "fish", m: "i", v: "Complete: Fish"},
+                {q: "r _ d", a: "red", m: "e", v: "Complete: Red"}
+            ]
+        },
+        {
+            name: "LEVEL 3: EXPERT",
+            questions: [
+                {q: "2 × 10", a: "20", m: "20", v: "2 times 10"},
+                {q: "20 - 10", a: "10", m: "10", v: "20 minus 10"},
+                {q: "b l _ e", a: "blue", m: "u", v: "Spell blue"},
+                {q: "f r _ end", a: "friend", m: "i", v: "Complete: Friend"},
+                {q: "w _ nt", a: "went", m: "e", v: "Complete: Went"}
+            ]
+        }
+    ];
+
+    let currentStageIndex = 0;
+    let currentQuestionIndex = 0;
+    let score = 0;
+    let lives = 3;
+    let currentQ = {};
+
+    function speak(txt) {
+        window.speechSynthesis.cancel();
+        const m = new SpeechSynthesisUtterance(txt);
+        m.lang = 'en-GB';
+        m.rate = 0.85;
+        window.speechSynthesis.speak(m);
+    }
+
+    function updateUI() {
+        document.getElementById("score-val").innerText = score;
+        document.getElementById("lives-val").innerText = lives;
+        document.getElementById("level-tag").innerText = stages[currentStageIndex].name;
+    }
+
+    function loadQuestion() {
+        const stage = stages[currentStageIndex];
+        currentQ = stage.questions[currentQuestionIndex];
+        
+        document.getElementById("question").innerText = currentQ.q;
+        document.getElementById("hint").innerText = stage.name;
+        document.getElementById("user-input").value = "";
+        document.getElementById("user-input").focus();
+        speak(currentQ.v);
+    }
+
+    function handleLogic() {
+        const btn = document.getElementById("action-btn");
+        if (btn.innerText === "LET'S GO!") {
+            btn.innerText = "CHECK";
+            loadQuestion();
+            return;
+        }
+
+        const ans = document.getElementById("user-input").value.toLowerCase().trim();
+        const msg = document.getElementById("msg");
+
+        if (ans === currentQ.a || ans === currentQ.m) {
+            // CORRECT
+            score += 10;
+            document.getElementById("snd-correct").play().catch(()=>{});
+            msg.style.color = "#00ff88";
+            msg.innerText = "Correct, Alexandru! ⭐";
+            speak("Brilliant!");
+            
+            currentQuestionIndex++;
+            
+            // Check if level finished
+            if (currentQuestionIndex >= stages[currentStageIndex].questions.length) {
+                currentStageIndex++;
+                currentQuestionIndex = 0;
+                if (currentStageIndex >= stages.length) {
+                    winGame();
+                    return;
+                }
+                speak("Level Complete! Next stage!");
+            }
+            
+            setTimeout(() => { msg.innerText = ""; loadQuestion(); updateUI(); }, 1500);
+        } else {
+            // WRONG
+            lives--;
+            document.getElementById("snd-wrong").play().catch(()=>{});
+            msg.style.color = "#ff4757";
+            msg.innerText = "Try again!";
+            speak("Try again, Alexandru!");
+            updateUI();
+            
+            if (lives <= 0) {
+                gameOver();
+            }
+        }
+    }
+
+    function winGame() {
+        document.getElementById("display-screen").innerHTML = "🏆 YOU ARE A HERO! 🏆";
+        speak("Congratulations Alexandru! You finished all levels! You are a superstar!");
+        startFireworks();
+    }
+
+    function gameOver() {
+        document.getElementById("display-screen").innerHTML = "GAME OVER";
+        speak("Oh no, Alexandru! Let's try again from the start.");
+        setTimeout(() => location.reload(), 3000);
+    }
+
+    function startFireworks() {
+        const c = document.getElementById("fireworks");
+        const ctx = c.getContext("2d");
+        c.width = window.innerWidth; c.height = window.innerHeight;
+        let p = [];
+        function draw() {
+            ctx.fillStyle = "rgba(26,26,46,0.2)";
+            ctx.fillRect(0,0,c.width,c.height);
+            if(p.length<50) p.push({x:Math.random()*c.width, y:c.height, vx:Math.random()*4-2, vy:Math.random()*-15-5, col:`hsl(${Math.random()*360},100%,50%)`});
+            p.forEach((part, i) => {
+                part.x+=part.vx; part.y+=part.vy; part.vy+=0.25;
+                ctx.fillStyle=part.col; ctx.beginPath(); ctx.arc(part.x,part.y,5,0,7); ctx.fill();
+                if(part.y>c.height) p.splice(i,1);
+            });
+            requestAnimationFrame(draw);
+        }
+        draw();
+    }
+
+    document.getElementById("user-input").addEventListener("keyup", (e) => { if(e.key === "Enter") handleLogic(); });
+</script>
+
+</body>
+</html>
